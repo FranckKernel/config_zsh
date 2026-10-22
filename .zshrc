@@ -1935,6 +1935,12 @@ function filepath_length() {
 	echo "Directory length: $dir_len"
 }
 
+function get_video_resolution() {
+	ffprobe -v error -select_streams v:0 \
+		-show_entries stream=width,height \
+		-of csv=s=x:p=0 "$1"
+}
+
 # ─────────────────────────────────────────────────────
 # 🛠️ Zsh Functions for Background Execution with Logging
 # ─────────────────────────────────────────────────────
