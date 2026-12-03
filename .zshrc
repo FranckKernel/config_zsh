@@ -110,7 +110,7 @@ sudo() {
 }
 
 vsg() {
-	~/.local/share/nvim/mason/bin/vsg -c ~/.config/vsg/config.yaml -f "$1"
+	~/.local/share/nvim/mason/bin/vsg -c ~/.config/vsg/config.yaml -f "$@"
 }
 
 # ─────────────────────────────────────────────────────
@@ -540,6 +540,7 @@ function ftypes_full() {
 }
 
 function ftypes() {
+	# print the extensions of all the files in here
 	emulate -L zsh
 	setopt null_glob
 
@@ -635,6 +636,7 @@ alias tmod="$EDITOR $EDITOR_FLAG ~/.config/tmux/.tmux.conf"
 alias tcmod="$EDITOR $EDITOR_FLAG ~/.config/tmux-sessionizer/tmux-sessionizer.conf.bash"
 alias tlmod="$EDITOR $EDITOR_FLAG ~/.local/tmux-sessionizer/tmux-sessionizer"
 alias vmod="$EDITOR $EDITOR_FLAG ~/.config/vim/.vimrc"
+alias vsmod="$EDITOR $EDITOR_FLAG ~/.config/vsg/config.yaml"
 alias wmod="$EDITOR $EDITOR_FLAG ~/.config/waybar/"
 alias zmod="$EDITOR $EDITOR_FLAG ~/.config/zsh/.zshrc"
 
@@ -687,6 +689,19 @@ tret() {
 fzfv() {
 	$EDITOR "$(fzf -m --preview='bat --color=always {} .')"
 
+}
+
+# these are both the same. Except this one also cd into the dir of the file
+function cf() {
+	# fzf -> nvim
+	# Pick a file with fzf and then edit it with nvim
+	local file_path
+	file_path=$(fd . --type f --hidden --follow --exclude .git . | fzf --preview='bat --color=always {} .')
+	if [[ -n "$file_path" ]]; then
+		abs_path="$(realpath "$file_path")" # convert to absolute path
+		cd "$(dirname "$abs_path")"         # cd to directory of absolute path
+		nvim "$abs_path"
+	fi
 }
 
 alias fv="fzfv"
@@ -772,6 +787,7 @@ dcdn() {
 }
 
 fcd() {
+	# fzf -> cd(dir(file))
 	local file
 
 	file=$(find . -type f \
@@ -816,16 +832,6 @@ function cdf() {
 	cd -- "$target_dir" || return 3
 	echo "Changed to: $target_dir"
 
-}
-
-function cf() {
-	local file_path
-	file_path=$(fd . --type f --hidden --follow --exclude .git . | fzf --preview='bat --color=always {} .')
-	if [[ -n "$file_path" ]]; then
-		abs_path="$(realpath "$file_path")" # convert to absolute path
-		cd "$(dirname "$abs_path")"         # cd to directory of absolute path
-		nvim "$abs_path"
-	fi
 }
 
 alias ff="$HOME/.local/bin/fzf_filemanager"
@@ -1342,11 +1348,34 @@ alias gpb="git_pull_branch"
 
 # Custom home binaries, cargo binaries and go binaries
 
-# User-level binaries
-for dir in "$HOME/bin" "$HOME/.local/bin" "$HOME/.cargo/bin" "$HOME/go/bin" "$HOME/Music"; do
-	[[ -d "$dir" && ":$PATH:" != *":$dir:"* ]] && PATH="$dir:$PATH"
-done
-export PATH
+# User-level binary directories
+USER_PATH_DIRS=(
+	"$HOME/bin"
+	"$HOME/.local/bin"
+	"$HOME/.cargo/bin"
+	"$HOME/go/bin"
+	"$HOME/Music"
+
+	# Homebrew
+	"/opt/homebrew/bin"
+	"/usr/local/bin"
+
+	# MacPorts
+	"/opt/local/bin"
+	"/opt/local/sbin"
+)
+
+# Add existing directories to PATH if not already present
+add_to_path() {
+	local dir
+	for dir in "$@"; do
+		# - d "$dir" : dir exist
+		# second monster: if dir not in path
+		[[ -d "$dir" && ":$PATH:" != *":$dir:"* ]] && PATH="$PATH:$dir"
+	done
+}
+
+add_to_path "${USER_PATH_DIRS[@]}"
 
 alias -g see_path='echo $PATH | tr : "\n"'
 
@@ -1358,9 +1387,12 @@ export JAVA_HOME="$JAVA_PATH/java-21-openjdk"
 export PATH_TO_FX="$JAVA_PATH/javafx-sdk-21.0.6/lib"
 export JDTLS_HOME="$HOME/.local/share/eclipse.jdt.ls/bin"
 
-# Java-related
-[[ -n "$JAVA_PATH" && ":$PATH:" != *":$JAVA_PATH:"* ]] && PATH="$JAVA_PATH:$PATH"
-[[ -n "$JAVA_HOME" && -d "$JAVA_HOME/bin" && ":$PATH:" != *":$JAVA_HOME/bin:"* ]] && PATH="$JAVA_HOME/bin:$PATH"
+JAVA_PATH_DIRS=(
+	"$JAVA_PATH"
+	"$JAVA_HOME/bin"
+)
+add_to_path "${JAVA_PATH_DIRS[@]}"
+
 export PATH
 
 # don't use it
@@ -1466,13 +1498,11 @@ export _JAVA_AWT_WM_NONREPARENTING=1
 vivado_laptop="$HOME/BigSoftware/AMD/2025.2/Vivado"
 vivado_desktop="/mnt/ArchFast/BigSoftware/Vivado/2025.2/Vivado"
 
-if [[ -f "$vivado_laptop/settings64.sh" ]] &&
-	[[ ":$PATH:" != *":$vivado_laptop/bin:"* ]]; then
+if [[ -f "$vivado_laptop/settings64.sh" ]] && [[ ":$PATH:" != *":$vivado_laptop/bin:"* ]]; then
 	source "$vivado_laptop/settings64.sh"
 fi
 
-if [[ -f "$vivado_desktop/settings64.sh" ]] &&
-	[[ ":$PATH:" != *":$vivado_desktop/bin:"* ]]; then
+if [[ -f "$vivado_desktop/settings64.sh" ]] && [[ ":$PATH:" != *":$vivado_desktop/bin:"* ]]; then
 	source "$vivado_desktop/settings64.sh"
 fi
 
@@ -1651,6 +1681,11 @@ function find_git_root() {
 }
 
 alias fpr="find_git_root"
+cdpr() {
+	local dir
+	dir=$(fpr) || return
+	[[ -n "$dir" ]] && cd -- "$dir"
+}
 
 # Safe file removal with confirmation
 # alias rm="rm -i"
@@ -2189,6 +2224,43 @@ alias g++64="x86_64-elf-g++"
 alias as64="x86_64-elf-as"
 alias ld64="x86_64-elf-ld"
 
+# Zig translation
+
+zig_translate() {
+	if (($# != 1)); then
+		print -u2 "Usage: zig_translate <header.h>"
+		return 2
+	fi
+
+	local header="$1"
+
+	if [[ ! -f "$header" ]]; then
+		print -u2 "Error: file not found: $header"
+		return 1
+	fi
+
+	if [[ "${header:e}" != "h" ]]; then
+		print -u2 "Error: expected a .h file: $header"
+		return 1
+	fi
+
+	local output="${header:r}.zig"
+
+	if [[ -e "$output" ]]; then
+		print -u2 "Error: output already exists: $output"
+		return 1
+	fi
+
+	if zig translate-c "$header" >"$output"; then
+		print "Translated: $header -> $output"
+	else
+		local status=$?
+		command rm -f -- "$output"
+		print -u2 "Translation failed (exit $status)"
+		return "$status"
+	fi
+}
+
 function cmake_nvim_prep() {
 	cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_TOOLCHAIN_FILE=cmake/gcc-arm-none-eabi.cmake
 	cmake --build build
@@ -2341,6 +2413,62 @@ function org() {
 	rg --color=always --line-number --no-heading --hidden \
 		"$1" $(rg --files-with-matches PATTERN | sort -V)
 
+}
+
+# Monitor all Linux input devices for keyboard events.
+keyboard_monitor() {
+	local duration="${1:-600}"
+	local dir="/tmp/keyboard-capture-$(date +%Y%m%d-%H%M%S)"
+
+	if ! sudo -v; then
+		return 1
+	fi
+
+	mkdir -p "$dir" || return 1
+
+	print "Recording input events for ${duration}s."
+	print "Logs: $dir"
+
+	sudo env CAPTURE_DIR="$dir" DURATION="$duration" bash -c '
+        for dev in /dev/input/event*; do
+            [[ -e "$dev" ]] || continue
+
+            name="${dev##*/}"
+            timeout "$DURATION" evtest "$dev" \
+                > "$CAPTURE_DIR/$name.log" 2>&1 &
+        done
+
+        wait
+    '
+
+	sudo chown -R "$USER":"$(id -gn)" "$dir" 2>/dev/null
+	print "\nCapture finished: $dir"
+}
+
+# Inspect the most recent keyboard capture.
+keyboard_look() {
+	local dir="${1:-}"
+
+	if [[ -z "$dir" ]]; then
+		local -a captures
+		captures=(/tmp/keyboard-capture-*(N/))
+		if ((${#captures} == 0)); then
+			print "No keyboard captures found."
+			return 1
+		fi
+		dir="${captures[-1]}"
+	fi
+
+	if [[ ! -d "$dir" ]]; then
+		print "Capture directory not found: $dir"
+		return 1
+	fi
+
+	print "Inspecting: $dir"
+
+	grep -HnE \
+		'MSC_SCAN|KEY_VOLUMEUP|KEY_VOLUMEDOWN|KEY_LEFTSHIFT|KEY_RIGHTSHIFT' \
+		"$dir"/*.log
 }
 
 #---------------------------- ------------ END OF FILE ---------

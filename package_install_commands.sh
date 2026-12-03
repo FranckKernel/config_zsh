@@ -19,7 +19,18 @@ if [ -f /etc/os-release ]; then
 	fi
 elif [[ "$(uname)" == "Darwin" ]]; then
 	echo "Detected: macOS"
-	SYSTEM="macOS"
+
+	if [[ "$(uname -m)" == "x86_64" ]]; then
+		echo "Architecture: Intel"
+		SYSTEM="macOS-intel"
+	elif [[ "$(uname -m)" == "arm64" ]]; then
+		echo "Architecture: Apple Silicon"
+		SYSTEM="macOS-arm"
+	else
+		echo "Unsupported macOS architecture: $(uname -m)"
+		exit 2
+	fi
+
 else
 	echo -e "\n\n-------------------WARNING: Unknown OS---------------------------------\n\n"
 	printf "Check package_install.sh, and manually download the packages\n"
@@ -132,6 +143,8 @@ pkg_install() {
 		sudo dnf install -y "$@"
 	elif have brew; then
 		brew install "$@"
+	elif have port; then
+		sudo port install "$@"
 	elif have zypper; then
 		sudo zypper install -y "$@"
 	elif have apt; then
@@ -162,9 +175,21 @@ elif [[ "$SYSTEM" == "fedora" ]]; then
 	# --skip-unavailable avoids failure if a package doesn't exist
 	sudo dnf install -y "${PKGS[@]}" --skip-unavailable
 
-elif [[ "$SYSTEM" == "macOS" ]]; then
+elif [[ "$SYSTEM" == "macOS-arm" ]]; then
 	echo -e "\n\n--------Installing macOS Packages -------------\n\n"
+	if ! have brew; then
+		echo "Homebrew is not installed. Please install Homebrew first."
+		exit 1
+	fi
 	brew install "${PKGS[@]}"
+
+elif [[ "$SYSTEM" == "macOS-intel" ]]; then
+	echo -e "\n\n--------Installing macOS Packages -------------\n\n"
+	if ! have port; then
+		echo "MacPorts is not installed. Please install MacPorts first."
+		exit 1
+	fi
+	sudo port install "${PKGS[@]}"
 
 elif [[ "$SYSTEM" == "debian" ]]; then
 	echo -e "\n\n =========== We are on DEBIAN ========= \n\n"
