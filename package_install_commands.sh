@@ -1,53 +1,22 @@
 #!/usr/bin/env bash
 
-# Detect OS
-if [ -f /etc/os-release ]; then
-	source /etc/os-release
-	if [[ "$ID" == "arch" || "$ID_LIKE" == "arch" ]]; then
-		echo "Detected: Arch Linux"
-		SYSTEM="arch"
-	elif [[ "$ID" == "fedora" || "$ID_LIKE" == "fedora" ]]; then
-		echo "Detected: Fedora Linux"
-		SYSTEM="fedora"
-		sudo dnf copr enable dejan/lazygit
-	elif command -v apt-get >/dev/null 2>&1; then
-		echo "Detected: Debian-based Linux ($ID)"
-		SYSTEM="debian"
-	else
-		echo "Detected: Other Linux ($ID)"
-		SYSTEM="linux"
-	fi
-elif [[ "$(uname)" == "Darwin" ]]; then
-	echo "Detected: macOS"
+source ./shared.bash
 
-	if [[ "$(uname -m)" == "x86_64" ]]; then
-		echo "Architecture: Intel"
-		SYSTEM="macOS-intel"
-	elif [[ "$(uname -m)" == "arm64" ]]; then
-		echo "Architecture: Apple Silicon"
-		SYSTEM="macOS-arm"
-	else
-		echo "Unsupported macOS architecture: $(uname -m)"
-		exit 2
-	fi
-
-else
-	echo -e "\n\n-------------------WARNING: Unknown OS---------------------------------\n\n"
-	printf "Check package_install.sh, and manually download the packages\n"
-	exit 2
-fi
+SYSTEM=$(get_os)
 
 # Packages list (common for all supported systems)
 PKGS=(
+	coreutils
+	bash
 	zsh
+	tmux
+	kitty
 	zoxide
 	atuin
-	thefuck
 	fzf
 	bat
 	ripgrep
 	fd
-	tmux
 	lf
 	lsd
 	lazygit
@@ -55,11 +24,11 @@ PKGS=(
 	eza
 	jq
 	tree
-	kitty
 	git
-	coreutils
 	curl
 	wget
+
+	thefuck
 
 	# for neovim
 	tree-sitter-cli
@@ -106,8 +75,6 @@ DEBIAN_PKG=(
 	"${PKGS[@]}"
 )
 
-have() { command -v "$1" >/dev/null 2>&1; }
-
 replace_pkg() {
 	local -n arr=$1
 	local old=$2 new=$3 i
@@ -130,30 +97,6 @@ remove_pkg() {
 		((skip)) || new+=("$p")
 	done
 	arr=("${new[@]}")
-}
-
-pkg_install() {
-	if have yay; then
-		yay -S --needed --noconfirm "$@"
-	elif have paru; then
-		paru -S --needed --noconfirm "$@"
-	elif have pacman; then
-		sudo pacman -S --needed --noconfirm "$@"
-	elif have dnf; then
-		sudo dnf install -y "$@"
-	elif have brew; then
-		brew install "$@"
-	elif have port; then
-		sudo port install "$@"
-	elif have zypper; then
-		sudo zypper install -y "$@"
-	elif have apt; then
-		sudo apt update
-		sudo apt install -y "$@"
-	else
-		echo "no supported package manager found" >&2
-		return 1
-	fi
 }
 
 # Install packages
